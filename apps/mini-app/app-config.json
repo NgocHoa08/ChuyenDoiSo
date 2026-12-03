@@ -1,0 +1,13 @@
+{
+  "app": {
+    "title": "UBND Phường Xuân Phương",
+    "headerColor": "#EBF5FF",
+    "headerTitle": "UBND Phường Xuân Phương",
+    "statusBar": "transparent",
+    "textColor": "black",
+    "leftButton": "none"
+  },
+  "listCSS": [],
+  "listSyncJS": [],
+  "listAsyncJS": []
+}

@@ -1,0 +1,22 @@
+{
+  "name": "xuan-phuong-digital-ward",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@xp/api run start:dev",
+    "dev:mini-app": "npm --workspace=@xp/mini-app run dev",
+    "dev:portal": "npm --workspace=@xp/portal run dev",
+    "build:shared": "npm --workspace=@xp/shared run build",
+    "build:api": "npm --workspace=@xp/api run build",
+    "build:mini-app": "npm --workspace=@xp/mini-app run build",
+    "build:portal": "npm --workspace=@xp/portal run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:mini-app && npm run build:portal",
+    "prisma:generate": "npm --workspace=@xp/api run prisma:generate",
+    "prisma:push": "npm --workspace=@xp/api run prisma:push",
+    "prisma:seed": "npm --workspace=@xp/api run prisma:seed"
+  }
+}

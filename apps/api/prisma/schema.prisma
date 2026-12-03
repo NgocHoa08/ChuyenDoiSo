@@ -1,0 +1,408 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OfficialRole {
+  WARD_ADMIN
+  LEADER
+  ONE_STOP_OFFICER
+  SPECIALIST
+  AREA_OFFICER
+}
+
+enum SubmissionMode {
+  ONLINE
+  APPOINTMENT_ONLY
+  EXTERNAL_PORTAL
+}
+
+enum DossierStatus {
+  DRAFT
+  SUBMITTED
+  RECEIVED
+  SUPPLEMENT_REQUIRED
+  PROCESSING
+  PENDING_PAYMENT
+  COMPLETED
+  REJECTED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  WAIVED
+}
+
+enum FieldReportCategory {
+  INFRASTRUCTURE
+  SANITATION
+  SECURITY_ORDER
+  CONSTRUCTION
+  PUBLIC_SERVICE
+  OTHER
+}
+
+enum FieldReportStatus {
+  SUBMITTED
+  VERIFIED
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum AnnouncementCategory {
+  NOTICE
+  EMERGENCY
+  EVENT
+  GUIDE
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  ARCHIVED
+}
+
+model Tenant {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  shortName     String
+  subtitle      String
+  hotlineUbnd   String
+  hotlinePolice String
+  address       String
+  primaryColor  String   @default("#1A73E8")
+  zaloOaId      String
+  logoUrl       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  neighborhoods Neighborhood[]
+  officials     OfficialUser[]
+  citizens      CitizenUser[]
+  procedures    Procedure[]
+  dossiers      Dossier[]
+  appointments  Appointment[]
+  fieldReports  FieldReport[]
+  announcements Announcement[]
+  auditLogs     AuditLog[]
+  notifications NotificationLog[]
+}
+
+model Neighborhood {
+  id          String   @id @default(cuid())
+  tenantId    String
+  orderNumber Int
+  code        String
+  areaName    String
+  displayName String
+  createdAt   DateTime @default(now())
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  citizens     CitizenUser[]
+  fieldReports FieldReport[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, orderNumber])
+}
+
+model OfficialUser {
+  id              String       @id @default(cuid())
+  tenantId        String
+  username        String
+  passwordHash    String
+  fullName        String
+  role            OfficialRole
+  department      String?
+  neighborhoodIds String[]     @default([])
+  isActive        Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedDossiers  Dossier[]         @relation("AssignedDossiers")
+  assignedReports   FieldReport[]     @relation("AssignedReports")
+  authoredNotices   Announcement[]    @relation("AuthoredNotices")
+  approvedNotices   Announcement[]    @relation("ApprovedNotices")
+  auditLogs         AuditLog[]
+
+  @@unique([tenantId, username])
+  @@index([tenantId, role])
+}
+
+model CitizenUser {
+  id               String   @id @default(cuid())
+  tenantId         String
+  zaloUserId       String
+  fullName         String
+  phone            String?
+  cccdNumber       String?
+  addressDetail    String?
+  neighborhoodId   String?
+  isIdentityLinked Boolean  @default(false)
+  avatarUrl        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  neighborhood  Neighborhood?  @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  dossiers      Dossier[]
+  appointments  Appointment[]
+  fieldReports  FieldReport[]
+  ratings       SatisfactionRating[]
+
+  @@unique([tenantId, zaloUserId])
+  @@index([tenantId, phone])
+}
+
+model Procedure {
+  id                String         @id @default(cuid())
+  tenantId          String
+  code              String
+  name              String
+  sector            String
+  description       String
+  requiredDocs      String[]       @default([])
+  submissionMode    SubmissionMode @default(ONLINE)
+  slaWorkingDays    Int            @default(3)
+  feeAmount         Int            @default(0)
+  externalPortalUrl String?
+  formSchemaJson    Json           @default("[]")
+  isActive          Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  dossiers     Dossier[]
+  appointments Appointment[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, sector])
+}
+
+model Dossier {
+  id                 String        @id @default(cuid())
+  tenantId           String
+  dossierCode        String        @unique
+  procedureId        String
+  citizenId          String
+  assignedOfficialId String?
+  status             DossierStatus @default(SUBMITTED)
+  formDataJson       Json          @default("{}")
+  attachmentUrls     String[]      @default([])
+  submittedAt        DateTime      @default(now())
+  dueAt              DateTime
+  completedAt        DateTime?
+  isOverdue          Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  procedure        Procedure           @relation(fields: [procedureId], references: [id])
+  citizen          CitizenUser         @relation(fields: [citizenId], references: [id])
+  assignedOfficial OfficialUser?       @relation("AssignedDossiers", fields: [assignedOfficialId], references: [id], onDelete: SetNull)
+  history          DossierHistory[]
+  payment          DossierPayment?
+  result           DossierResult?
+  rating           SatisfactionRating?
+
+  @@index([tenantId, status])
+  @@index([tenantId, citizenId])
+  @@index([tenantId, dueAt])
+}
+
+model DossierHistory {
+  id        String        @id @default(cuid())
+  dossierId String
+  status    DossierStatus
+  note      String
+  actorName String
+  createdAt DateTime      @default(now())
+
+  dossier Dossier @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+
+  @@index([dossierId, createdAt])
+}
+
+model DossierPayment {
+  id            String        @id @default(cuid())
+  dossierId     String        @unique
+  amount        Int
+  status        PaymentStatus @default(UNPAID)
+  vietQrUrl     String?
+  transactionNo String?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  dossier Dossier @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+}
+
+model DossierResult {
+  id           String   @id @default(cuid())
+  dossierId    String   @unique
+  resultPdfUrl String
+  resultNote   String?
+  issuedByName String
+  issuedAt     DateTime @default(now())
+
+  dossier Dossier @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+}
+
+model SatisfactionRating {
+  id         String   @id @default(cuid())
+  tenantId   String
+  dossierId  String   @unique
+  citizenId  String
+  score      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  dossier Dossier     @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  citizen CitizenUser @relation(fields: [citizenId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Appointment {
+  id          String            @id @default(cuid())
+  tenantId    String
+  bookingCode String            @unique
+  qrCodeToken String            @unique
+  procedureId String
+  citizenId   String
+  slotDate    String
+  slotTime    String
+  status      AppointmentStatus @default(SCHEDULED)
+  note        String?
+  checkedInAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  procedure Procedure   @relation(fields: [procedureId], references: [id])
+  citizen   CitizenUser @relation(fields: [citizenId], references: [id])
+
+  @@index([tenantId, slotDate])
+  @@index([tenantId, citizenId])
+}
+
+model FieldReport {
+  id                  String              @id @default(cuid())
+  tenantId            String
+  reportCode          String              @unique
+  citizenId           String
+  neighborhoodId      String?
+  assignedOfficialId  String?
+  title               String
+  description         String
+  category            FieldReportCategory
+  status              FieldReportStatus   @default(SUBMITTED)
+  addressText         String?
+  lat                 Float?
+  lng                 Float?
+  mediaUrls           String[]            @default([])
+  isAnonymousToPublic Boolean             @default(false)
+  isPublicApproved    Boolean             @default(false)
+  responseNote        String?
+  responseMediaUrls   String[]            @default([])
+  resolvedAt          DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  citizen          CitizenUser          @relation(fields: [citizenId], references: [id])
+  neighborhood     Neighborhood?        @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  assignedOfficial OfficialUser?        @relation("AssignedReports", fields: [assignedOfficialId], references: [id], onDelete: SetNull)
+  history          FieldReportHistory[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, isPublicApproved])
+  @@index([tenantId, neighborhoodId])
+}
+
+model FieldReportHistory {
+  id        String            @id @default(cuid())
+  reportId  String
+  status    FieldReportStatus
+  note      String
+  actorName String
+  createdAt DateTime          @default(now())
+
+  report FieldReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+}
+
+model Announcement {
+  id                    String               @id @default(cuid())
+  tenantId              String
+  title                 String
+  summary               String
+  content               String
+  category              AnnouncementCategory @default(NOTICE)
+  status                AnnouncementStatus   @default(PUBLISHED)
+  isEmergency           Boolean              @default(false)
+  coverImageUrl         String?
+  targetNeighborhoodIds String[]             @default([])
+  authorId              String?
+  approvedById          String?
+  publishedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  author     OfficialUser? @relation("AuthoredNotices", fields: [authorId], references: [id], onDelete: SetNull)
+  approvedBy OfficialUser? @relation("ApprovedNotices", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, publishedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  officialId String?
+  actorName  String
+  action     String
+  entityType String
+  entityId   String
+  detailJson Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  official OfficialUser? @relation(fields: [officialId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+}
+
+model NotificationLog {
+  id            String   @id @default(cuid())
+  tenantId      String
+  channel       String
+  recipientRef  String
+  templateCode  String
+  payloadJson   Json     @default("{}")
+  status        String   @default("MOCK_SENT")
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
